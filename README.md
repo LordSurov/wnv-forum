@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Форум «Женщины нового времени» — лендинг
 
-## Getting Started
+Одностраничный сайт федерального форума «Женщины нового времени» (25 июля 2026, Центральный офис Сбер, Москва). Редизайн с Тильды на кастомную вёрстку.
 
-First, run the development server:
+## Стек
+
+- **Next.js 16** (App Router) + **React 19** + **TypeScript**
+- **Tailwind CSS v4** (конфиг в CSS: `src/app/globals.css`, блок `@theme`)
+- **motion** (Framer Motion) — анимации
+- **lucide-react** — иконки
+- Статический экспорт (`output: "export"` в `next.config.ts`) → папка `out/`
+- Шрифт **Golos Text** (next/font)
+
+## Запуск
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # dev-сервер (по умолчанию http://localhost:3000; в проекте использовался порт 3200)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Сборка статики:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run build      # результат в out/
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Деплой (Beget)
 
-## Learn More
+`npm run deploy` → скрипт [`deploy/deploy-ssh.sh`](deploy/deploy-ssh.sh): собирает `out/`, пакует и заливает по SSH (tar + scp) на Beget. Хост/путь заданы вверху скрипта:
 
-To learn more about Next.js, take a look at the following resources:
+```
+SSH_USER="lordurem"
+SSH_HOST="lordurem.beget.tech"
+SITE_DIR="/home/l/lordurem/lordurem.beget.tech"   # в нём public_html
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Пароль SSH спрашивается интерактивно, в файлах не хранится.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Обработка изображений через fal.ai
 
-## Deploy on Vercel
+Скрипты в `scripts/` используют fal.ai. **Нужен ключ**, которого НЕТ в репозитории (файл `.env.fal` в `.gitignore`). Создай его локально:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+echo "FAL_KEY=твой_ключ_с_fal.ai" > .env.fal
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Скрипты:
+- `scripts/fal-birefnet.mjs` — удаление фона (BiRefNet, лучшее качество краёв)
+- `scripts/fal-rmbg.mjs` — удаление фона (BRIA)
+- `scripts/fal-erase.mjs` — стирание объектов по маске (BRIA eraser)
+- `scripts/fal-expand.mjs` — расширение/дорисовка кадра (BRIA expand)
+- `scripts/fal-segment.mjs` — сегментация по тексту (EVF-SAM)
+- `scripts/fal-generate.mjs` — генерация изображения (FLUX Pro Ultra)
+
+**Как собрано главное фото hero:** из фото на светло-сером фоне убран фон — объединение альфы BiRefNet (чистые женщины) и flood-fill серого неба (сохраняет здание Сбера и флаг). Результат — `public/hero-main.png` (прозрачный фон).
+
+## Скриншоты для проверки
+
+`node scripts/shot.mjs` — снимает hero и секции через Playwright (нужен `npx playwright install chromium`). Форсирует видимость scroll-анимаций.
+
+## Структура
+
+- `src/app/` — layout, страница, глобальные стили/токены (`globals.css`)
+- `src/components/` — секции: `hero`, `stats`, `about`, `directions`, `program`, `speakers`, `partners`, `participants`, `cta`, `site-header`, `site-footer`, `countdown`, `russia-dot-map` (анимированная карта РФ на canvas)
+- `src/lib/forum.ts` — **все данные** (даты, показатели, направления, программа, контакты)
+- `docs/content.md` — исходные тексты (источник правды)
+- `public/` — изображения, логотипы, `russia.svg` (контур для карты)
+- `Photos/` — исходные ассеты (оригиналы фото, логотип-PDF)
+
+## Дизайн
+
+Светлый триколор: сквозной светло-голубой градиент (body), синий `#2a5fd0` — основной, красный `#e01634` — акцент. Токены — в `globals.css` (`@theme`).
+
+## Что осталось доделать
+
+- **Фото спикеров и оргкомитета** (реальные) — сейчас плейсхолдеры (`speakers.tsx`); данные завести в `src/lib/forum.ts`.
+- **Логотипы партнёров** (Сбер, ВЭБ.РФ, Росатом, Опора России, Деловая Россия и др.) — сейчас текстовые карточки (`partners.tsx`).
+- **Ссылка на регистрацию** — сейчас заглушка `#registration` (`FORUM.registrationUrl` в `forum.ts`), подставить внешний сервис.
+- **Мобильная версия hero** — на узких экранах фото скрыто (`lg:block`), доработать.
+- **Форма/аналитика/SEO** — meta уже есть в `layout.tsx`; проверить cookie-баннер и согласие 152-ФЗ.
+- Неиспользуемые ассеты в `public/` (старые варианты hero) можно почистить.
